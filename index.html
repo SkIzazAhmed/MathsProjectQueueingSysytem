@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Queueing Systems</title>
+<link rel="stylesheet" href="style.css">
+<style id="inline-fallback">
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0f1a;
+    --bg2: #131d2e;
+    --bg3: #1c2a42;
+    --fg: #e2e8f0;
+    --fg2: #8899b0;
+    --accent: #3b82f6;
+    --accent2: #10b981;
+    --accent3: #f59e0b;
+    --accent4: #ef4444;
+    --accent5: #8b5cf6;
+    --border: #1e2d45;
+    --radius: 12px;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: 'JetBrains Mono', 'Fira Code', monospace;
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--fg);
+    overflow: hidden; height: 100vh; width: 100vw;
+    user-select: none;
+  }
+
+  /* === Progress Bar === */
+  #progress-bar {
+    position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--bg3); z-index: 200;
+  }
+  #progress-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width 0.4s ease;
+  }
+
+  /* === Deck & Slides === */
+  .deck { position: relative; height: 100vh; width: 100vw; overflow: hidden; }
+  .slide {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: center;
+    padding: 60px 80px;
+    overflow-y: auto;
+    opacity: 0; visibility: hidden;
+    transform: translateX(40px) scale(0.97);
+    transition: opacity 0.45s ease, transform 0.5s ease, visibility 0s 0.5s;
+    will-change: transform, opacity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .slide.active {
+    opacity: 1; visibility: visible;
+    transform: translateX(0) scale(1);
+    transition: opacity 0.45s ease, transform 0.5s ease, visibility 0s 0s;
+    z-index: 10;
+  }
+  .slide.prev {
+    opacity: 0; visibility: hidden;
+    transform: translateX(-40px) scale(0.97);
+  }
+  .slide-inner { max-width: 1100px; width: 100%; margin: 0 auto; }
+
+  /* === Bottom Bar === */
+  #bottom-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    height: 52px; background: linear-gradient(0deg, rgba(10,15,26,0.98) 60%, transparent);
+    display: flex; align-items: flex-end; justify-content: space-between;
+    padding: 0 24px 10px; z-index: 100;
+    font-size: 13px; color: var(--fg2);
+  }
+  #bottom-bar .left { display: flex; align-items: center; gap: 16px; }
+  #bottom-bar .right { display: flex; align-items: center; gap: 12px; }
+  #bottom-bar button {
+    background: none; border: none; color: var(--fg2); cursor: pointer;
+    font-size: 16px; padding: 4px 8px; border-radius: 6px;
+    transition: background 0.15s, color 0.15s; font-family: var(--font);
+  }
+  #bottom-bar button:hover { background: var(--bg3); color: var(--fg); }
+  #bottom-bar button.active { color: var(--accent); }
+  #slide-title-bar { font-size: 13px; color: var(--fg2); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #slide-pos { font-family: var(--mono); font-size: 12px; color: var(--fg2); min-width: 60px; }
+  #timer-display { font-family: var(--mono); font-size: 12px; color: var(--fg2); min-width: 50px; }
+
+  /* === Overlays === */
+  .overlay {
+    position: fixed; inset: 0; z-index: 300;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);
+    display: none; justify-content: center; align-items: center;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  .overlay.show { display: flex; opacity: 1; }
+  .overlay-content {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 16px; padding: 32px; max-width: 600px; width: 90%;
+    max-height: 80vh; overflow-y: auto;
+  }
+  .overlay-content h3 { font-size: 20px; margin-bottom: 16px; }
+  .overlay-close {
+    float: right; background: none; border: none; color: var(--fg2);
+    font-size: 24px; cursor: pointer; line-height: 1;
+  }
+  .overlay-close:hover { color: var(--fg); }
+
+  /* Quick-jump grid */
+  .jump-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .jump-grid button {
+    background: var(--bg3); border: 1px solid var(--border);
+    color: var(--fg2); padding: 12px 16px; border-radius: 8px;
+    cursor: pointer; font-size: 14px; text-align: left; font-family: var(--font);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .jump-grid button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .jump-grid button.current { border-color: var(--accent2); color: var(--accent2); }
+
+  /* Help shortcuts */
+  .shortcut-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .shortcut-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--fg2); }
+  .shortcut-item .key { font-family: var(--mono); background: var(--bg3); padding: 2px 10px; border-radius: 4px; font-size: 13px; color: var(--fg); }
+
+  /* === Slide Styles === */
+  .slide-title { text-align: center; }
+  .slide-title h1 { font-size: 72px; font-weight: 800; letter-spacing: -1px; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 20px; }
+  .slide-title .subtitle { font-size: 28px; color: var(--fg2); margin-bottom: 16px; font-weight: 400; }
+  .slide-title .meta { font-size: 18px; color: var(--fg2); margin-top: 48px; line-height: 2; }
+  .slide-title .topic-tag { display: inline-block; padding: 8px 20px; border-radius: 20px; background: var(--bg2); font-size: 15px; color: var(--accent); border: 1px solid var(--accent); margin-bottom: 28px; }
+
+  .slide-content h2 { font-size: 38px; font-weight: 700; margin-bottom: 8px; color: var(--fg); line-height: 1.2; }
+  .slide-content .subtitle { font-size: 16px; color: var(--fg2); margin-bottom: 28px; font-weight: 400; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .slide-content p { font-size: 17px; line-height: 1.7; color: var(--fg2); margin-bottom: 14px; }
+  .slide-content ul, .slide-content ol { list-style: none; padding: 0; }
+  .slide-content li { font-size: 16px; line-height: 1.6; color: var(--fg2); padding: 6px 0 6px 24px; position: relative; }
+  .slide-content li::before { content: '▸'; position: absolute; left: 0; color: var(--accent); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 16px; }
+  .grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .grid-2-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  .card {
+    background: var(--bg2); border: 1px solid var(--bg3);
+    border-radius: var(--radius); padding: 18px 20px;
+    transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+  .card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(59,130,246,0.15);
+  }
+  .card .card-title { font-size: 15px; font-weight: 600; color: var(--fg); margin-bottom: 4px; }
+
+  .card .card-body { font-size: 14px; color: var(--fg2); line-height: 1.5; }
+  .card .card-extended, .conclusion-item .card-extended {
+    margin-top: 6px;
+    font-size: 14px; color: var(--fg2); line-height: 1.6;
+  }
+  .card .card-extended-inner, .conclusion-item .card-extended-inner { padding-top: 8px; border-top: 1px solid var(--border); }
+
+  .card-icon { font-size: 16px; }
+
+  .highlight-box {
+    background: var(--bg2); border-left: 4px solid var(--accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 18px 22px; margin: 16px 0;
+  }
+  .highlight-box.warn { border-left-color: var(--accent3); }
+  .highlight-box.danger { border-left-color: var(--accent4); }
+  .highlight-box.success { border-left-color: var(--accent2); }
+  .highlight-box.purple { border-left-color: var(--accent5); }
+  .highlight-box .hb-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; color: var(--accent); }
+  .highlight-box.warn .hb-label { color: var(--accent3); }
+  .highlight-box.danger .hb-label { color: var(--accent4); }
+  .highlight-box.success .hb-label { color: var(--accent2); }
+  .highlight-box.purple .hb-label { color: var(--accent5); }
+
+  .formula { font-family: var(--mono); font-size: 18px; color: var(--accent2); background: var(--bg2); padding: 10px 18px; border-radius: 8px; display: inline-block; margin: 6px 0; border: 1px solid var(--border); }
+
+  .kendall-flex { display: flex; gap: 6px; justify-content: center; align-items: center; font-size: 28px; font-weight: 700; margin: 16px 0; flex-wrap: wrap; }
+  .kendall-flex span { padding: 6px 14px; border-radius: 8px; }
+  .kendall-slash { color: var(--fg2); font-size: 24px; }
+
+  .timeline-item { display: flex; gap: 20px; margin-bottom: 16px; align-items: flex-start; }
+  .timeline-year { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--accent); min-width: 65px; }
+  .timeline-desc { color: var(--fg2); font-size: 15px; line-height: 1.5; }
+
+  .flow-row {
+    display: flex; justify-content: center; align-items: center;
+    padding: 20px 16px; background: var(--bg2); border-radius: var(--radius);
+    margin-bottom: 20px; border: 1px solid var(--bg3); flex-wrap: wrap; gap: 6px;
+  }
+  .flow-step { text-align: center; padding: 8px 16px; }
+  .flow-step .fs-icon { font-size: 22px; }
+  .flow-step .fs-label { font-size: 12px; color: var(--fg2); margin-top: 2px; }
+  .flow-arrow { font-size: 20px; color: var(--fg2); }
+
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 14px 0; }
+  .metric-card {
+    background: var(--bg2); border: 1px solid var(--bg3); border-radius: var(--radius);
+    padding: 18px; text-align: center;
+    transition: border-color 0.2s, transform 0.2s;
+    cursor: pointer;
+  }
+  .metric-card:hover {
+    border-color: var(--accent2);
+    transform: translateY(-2px);
+  }
+  .metric-card .mc-val { font-size: 26px; font-weight: 700; color: var(--accent2); font-family: var(--mono); margin-bottom: 4px; }
+  .metric-card .mc-label { font-size: 13px; color: var(--fg2); }
+  .metric-card .mc-formula { font-size: 13px; color: var(--fg2); margin-top: 6px; font-family: var(--mono); opacity: 0.8; }
+  .metric-card .mc-extended { margin-top: 8px; font-size: 13px; color: var(--fg2); line-height: 1.5; }
+  .conclusion-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0; }
+  .conclusion-item {
+    background: var(--bg2); border: 1px solid var(--bg3); border-radius: var(--radius);
+    padding: 18px; display: flex; gap: 14px; align-items: flex-start;
+    transition: border-color 0.2s;
+    cursor: pointer;
+  }
+  .conclusion-item:hover { border-color: var(--accent); }
+  .conclusion-num { font-size: 22px; font-weight: 800; color: var(--accent); min-width: 34px; font-family: var(--mono); }
+  .conclusion-text { font-size: 14px; color: var(--fg2); line-height: 1.5; }
+
+  /* === Calculator Slide === */
+  .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .calc-inputs { background: var(--bg2); border: 1px solid var(--bg3); border-radius: var(--radius); padding: 20px; }
+  .calc-inputs label { display: block; font-size: 13px; color: var(--fg2); margin-bottom: 4px; }
+  .calc-inputs input[type="number"] {
+    width: 100%; padding: 10px 14px; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--fg); font-size: 18px; font-family: var(--mono);
+    outline: none; transition: border-color 0.2s;
+    margin-bottom: 14px;
+  }
+  .calc-inputs input[type="number"]:focus { border-color: var(--accent); }
+  .calc-inputs input[type="range"] { width: 100%; margin: 4px 0 14px; accent-color: var(--accent); }
+  .calc-results {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    align-content: start;
+  }
+  .calc-result-card {
+    background: var(--bg2); border: 1px solid var(--bg3); border-radius: 8px;
+    padding: 14px; text-align: center;
+  }
+  .calc-result-card .crc-label { font-size: 12px; color: var(--fg2); margin-bottom: 2px; }
+  .calc-result-card .crc-value { font-size: 24px; font-weight: 700; font-family: var(--mono); }
+  .calc-result-card .crc-value.good { color: var(--accent2); }
+  .calc-result-card .crc-value.warn { color: var(--accent3); }
+  .calc-result-card .crc-value.bad { color: var(--accent4); }
+
+  /* === Simulation === */
+  #qsim { padding: 0; font-family: var(--font); }
+  #qsim .ctrl-row { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center; }
+  #qsim .ctrl-group { display: flex; align-items: center; gap: 10px; }
+  #qsim .label { font-size: 13px; color: var(--fg2); margin-bottom: 2px; }
+  #qsim .val-badge { font-size: 13px; font-weight: 500; min-width: 28px; color: var(--fg); }
+  #qsim .stat-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  #qsim .stat { background: var(--bg2); border-radius: var(--radius); padding: 8px 12px; flex: 1; min-width: 80px; border: 1px solid var(--bg3); }
+  #qsim .stat .sv { font-size: 18px; font-weight: 500; color: var(--fg); line-height: 1.1; }
+  #qsim .stat .sk { font-size: 11px; color: var(--fg2); margin-top: 1px; }
+  #qsim .stat .theory-compare { font-size: 10px; color: var(--fg2); margin-top: 1px; }
+  #qsim canvas { display: block; width: 100%; border-radius: var(--radius); border: 0.5px solid var(--border); background: var(--bg2); max-width: 780px; margin: 0 auto; cursor: pointer; }
+  #qsim .btn-row { display: flex; gap: 8px; margin-bottom: 10px; justify-content: center; }
+  #qsim button {
+    padding: 6px 16px; border: 1px solid var(--bg3); border-radius: 8px;
+    background: var(--bg2); color: var(--fg); cursor: pointer;
+    font-size: 13px; font-family: var(--font); transition: background 0.15s;
+  }
+  #qsim button:hover { background: var(--bg3); }
+  #qsim .legend { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  #qsim .leg-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--fg2); }
+  #qsim .leg-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  #qsim .insight-box {
+    margin-top: 10px; padding: 8px 12px;
+    background: var(--bg2); border-radius: var(--radius);
+    border-left: 3px solid var(--accent);
+  }
+  #qsim .insight-box span { font-size: 13px; color: var(--fg2); }
+  #sparkline-canvas { display: block; width: 100%; max-width: 780px; margin: 4px auto 0; height: 32px; border-radius: 4px; }
+
+  /* === Auto-play indicator === */
+  #auto-indicator { position: fixed; top: 12px; right: 16px; z-index: 150; font-size: 12px; color: var(--accent2); font-family: var(--mono); opacity: 0; transition: opacity 0.3s; display: flex; align-items: center; gap: 6px; }
+  #auto-indicator.show { opacity: 1; }
+  #auto-indicator .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  @media (max-width: 768px) {
+    .slide { padding: 24px 16px; }
+    .slide-title h1 { font-size: 30px; }
+    .slide-content h2 { font-size: 24px; }
+    .grid-2, .grid-3, .grid-4, .grid-6, .calc-grid, .conclusion-grid, .shortcut-list, .jump-grid { grid-template-columns: 1fr; }
+    .metric-grid { grid-template-columns: 1fr 1fr; }
+    .timeline-item { flex-direction: column; gap: 4px; }
+    #qsim canvas { height: 160px; }
+    #sparkline-canvas { height: 24px; }
+  }
+
+</style> — Interactive Presentation</title>
+
+</head>
+<body>
+
+<div id="progress-bar"><div id="progress-fill"></div></div>
+<div id="auto-indicator"><span class="pulse"></span> Auto</div>
+
+<div class="deck" id="deck">
+
+<!-- SLIDE 1: Title -->
+<div class="slide slide-title active" data-index="0" data-title="Title">
+  <div class="slide-inner">
+    <div class="topic-tag">OPERATIONS RESEARCH · PROBABILITY & STATISTICS</div>
+    <h1>Queueing Systems</h1>
+    <p class="subtitle">A Mathematical Analysis and Simulation Study</p>
+    <div class="meta">
+      Samriddhi Raj &nbsp;·&nbsp; Sk Izaz Ahmed &nbsp;·&nbsp; Mohd. Faizan Khan<br>
+      Sadiqua Parween &nbsp;·&nbsp; Geetansh Goyal<br><br>
+      Newton School of Technology &nbsp;|&nbsp; May 2026
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 2: What is Queueing Theory? -->
+<div class="slide slide-content" data-index="1" data-title="What is Queueing Theory?">
+  <div class="slide-inner">
+    <h2>What is Queueing Theory?</h2>
+    <p class="subtitle">The mathematical science of waiting</p>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">The Study of Waiting</div>
+        <div class="card-body">Mathematical modeling of systems where customers wait for service before a server can process them.</div>
+        <div class="card-extended"><div class="card-extended-inner">Queueing theory mathematically models systems where entities (customers) arrive, wait in a buffer, receive service, and depart. The goal is to predict performance metrics like wait times and queue lengths under stochastic demand.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Why Queues Form</div>
+        <div class="card-body">Demand temporarily outpaces service capacity — stochastic bursts and random arrivals cause backlog accumulation.</div>
+        <div class="card-extended"><div class="card-extended-inner">Queues form because arrivals are random and bursty — they don't arrive at perfectly spaced intervals. Even when average service capacity exceeds average demand, random clusters of arrivals temporarily overwhelm the server, creating a backlog.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Why It Matters</div>
+        <div class="card-body">Optimizes efficiency, reduces wait times, improves infrastructure design, and controls costs across industries.</div>
+        <div class="card-extended"><div class="card-extended-inner">Queueing theory is used across industries to optimize resource allocation: call centers (staffing levels), hospitals (bed management), telecom (buffer sizing), transportation (toll booth lanes), and cloud computing (auto-scaling policies).</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 3: Real-Life -->
+<div class="slide slide-content" data-index="2" data-title="Real-Life Queueing Systems">
+  <div class="slide-inner">
+    <h2>Real-Life Queueing Systems</h2>
+    <p class="subtitle">Queues appear everywhere — from banks to bytes</p>
+    <div class="grid-6">
+      <div class="card" style="text-align:center"><div class="card-title" style="font-size:26px;margin-bottom:2px">🏦</div><div class="card-title" style="font-size:13px">Bank Queues</div><div class="card-body" style="font-size:12px">Teller service lines</div></div>
+      <div class="card" style="text-align:center"><div class="card-title" style="font-size:26px;margin-bottom:2px">🏥</div><div class="card-title" style="font-size:13px">Hospital Waiting</div><div class="card-body" style="font-size:12px">ER triage & OPD</div></div>
+      <div class="card" style="text-align:center"><div class="card-title" style="font-size:26px;margin-bottom:2px">🚦</div><div class="card-title" style="font-size:13px">Traffic Signals</div><div class="card-body" style="font-size:12px">Intersection control</div></div>
+      <div class="card" style="text-align:center"><div class="card-title" style="font-size:26px;margin-bottom:2px">📞</div><div class="card-title" style="font-size:13px">Call Centers</div><div class="card-body" style="font-size:12px">IVR & agent queues</div></div>
+      <div class="card" style="text-align:center"><div class="card-title" style="font-size:26px;margin-bottom:2px">🌐</div><div class="card-title" style="font-size:13px">Web Servers</div><div class="card-body" style="font-size:12px">HTTP request queues</div></div>
+      <div class="card" style="text-align:center"><div class="card-title" style="font-size:26px;margin-bottom:2px">🛣️</div><div class="card-title" style="font-size:13px">Toll Plazas</div><div class="card-body" style="font-size:12px">Lane-based queues</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 4: History -->
+<div class="slide slide-content" data-index="3" data-title="Historical Background">
+  <div class="slide-inner">
+    <h2>Historical Background</h2>
+    <p class="subtitle">From telephone exchanges to modern cloud networks</p>
+    <div class="timeline">
+      <div class="timeline-item"><div class="timeline-year">1909</div><div class="timeline-desc">A.K. Erlang publishes foundational queueing theory for Copenhagen Telephone Exchange</div></div>
+      <div class="timeline-item"><div class="timeline-year">1953</div><div class="timeline-desc">David Kendall introduces the A/B/c notation framework, unifying academic discourse</div></div>
+      <div class="timeline-item"><div class="timeline-year">1961</div><div class="timeline-desc">John D.C. Little proves the universal conservation law: <strong>L = λW</strong></div></div>
+      <div class="timeline-item"><div class="timeline-year">1975</div><div class="timeline-desc">Leonard Kleinrock applies queueing theory to computer networks — enabling the Internet</div></div>
+      <div class="timeline-item"><div class="timeline-year">Today</div><div class="timeline-desc">Used in cloud computing, healthcare, supply chains, 5G networks, and beyond</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 5: Anatomy -->
+<div class="slide slide-content" data-index="4" data-title="Anatomy of a Queueing System">
+  <div class="slide-inner">
+    <h2>Anatomy of a Queueing System</h2>
+    <p class="subtitle">Every system follows the same fundamental structure</p>
+    <div class="flow-row">
+      <div class="flow-step"><div class="fs-icon">📥</div><div class="fs-label">Arrival</div></div>
+      <div class="flow-arrow">▶</div>
+      <div class="flow-step"><div class="fs-icon">📋</div><div class="fs-label">Queue (Wait)</div></div>
+      <div class="flow-arrow">▶</div>
+      <div class="flow-step"><div class="fs-icon">⚙️</div><div class="fs-label">Server</div></div>
+      <div class="flow-arrow">▶</div>
+      <div class="flow-step"><div class="fs-icon">🚀</div><div class="fs-label">Departure</div></div>
+    </div>
+    <div class="grid-4">
+      <div class="card">
+        <div class="card-title">FIFO</div>
+        <div class="card-body">First In, First Out — chronological equity</div>
+        <div class="card-extended"><div class="card-extended-inner">FIFO (First In, First Out) is the most common queue discipline. Customers are served in the order they arrive. It's perceived as fair and is used in banks, retail, and ticket counters.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">LIFO</div>
+        <div class="card-body">Last In, First Out — stack memory</div>
+        <div class="card-extended"><div class="card-extended-inner">LIFO (Last In, First Out) serves the most recent arrival first. Used in stack memory management, cargo loading, and some manufacturing systems where the last item is most accessible.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Priority</div>
+        <div class="card-body">High-priority served first</div>
+        <div class="card-extended"><div class="card-extended-inner">Priority queueing gives precedence to certain customer classes. Emergency rooms use triage priority. VoIP packets get priority over web traffic. Can cause starvation for low-priority flows.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Round Robin</div>
+        <div class="card-body">Equal time slices cycled</div>
+        <div class="card-extended"><div class="card-extended-inner">Round Robin allocates equal time slices to each customer in a cyclic order. Operating systems use this for CPU scheduling — each process gets a time quantum before the next one runs.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 6: Kendall -->
+<div class="slide slide-content" data-index="5" data-title="Kendall's Notation">
+  <div class="slide-inner">
+    <h2>Kendall's Notation</h2>
+    <p class="subtitle">A standardized framework for classifying queueing systems</p>
+    <div class="kendall-flex">
+      <span style="background:var(--accent);color:#fff">A</span>
+      <span class="kendall-slash">/</span>
+      <span style="background:var(--accent2);color:#fff">B</span>
+      <span class="kendall-slash">/</span>
+      <span style="background:var(--accent3);color:#fff">c</span>
+      <span class="kendall-slash">/</span>
+      <span style="background:var(--accent4);color:#fff">K</span>
+      <span class="kendall-slash">/</span>
+      <span style="background:var(--accent5);color:#fff">N</span>
+      <span class="kendall-slash">/</span>
+      <span style="background:#ec4899;color:#fff">D</span>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">A — Arrival</div>
+        <div class="card-body">Distribution of inter-arrival times. M = Markovian (Poisson), D = Deterministic, G = General</div>
+        <div class="card-extended"><div class="card-extended-inner">M = Markovian / Poisson arrivals (memoryless inter-arrival times). D = Deterministic (constant interval). G = General (any distribution). The arrival process defines how customers enter the system.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">B — Service</div>
+        <div class="card-body">Same symbols as A. M = Exponential, G = any distribution</div>
+        <div class="card-extended"><div class="card-extended-inner">M = Exponential service times (memoryless). D = Constant service time (e.g., automated machine). G = General service time distribution.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">c — Servers</div>
+        <div class="card-body">Number of parallel processing channels. M/M/1 has one server; M/M/c has c servers</div>
+        <div class="card-extended"><div class="card-extended-inner">c = number of parallel servers. M/M/1 has one server; M/M/c has c servers sharing a single queue (e.g., a bank with 3 tellers). More servers reduce wait but increase cost.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">K — Capacity</div>
+        <div class="card-body">Max entities in system. Default infinite (∞). Finite K models buffer limits</div>
+        <div class="card-extended"><div class="card-extended-inner">K = maximum number of entities allowed in the system. Default ∞. Finite K models buffer limits, packet loss in networks (M/M/1/K), and waiting room capacity in hospitals.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 7: Probability -->
+<div class="slide slide-content" data-index="6" data-title="Probability Foundations">
+  <div class="slide-inner">
+    <h2>Probability Foundations</h2>
+    <p class="subtitle">Poisson arrivals and exponential service times</p>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Poisson Process (Arrivals)</div>
+        <div class="formula" style="font-size:16px">P(X = k) = (λt)ᵏ e⁻ˡᵗ / k!</div>
+        <div class="card-body" style="margin-top:6px">
+          • Independent increments: bursts don't predict the next<br>
+          • Stationary: probability depends on interval length<br>
+          • Rate λ = expected arrivals per unit time
+        </div>
+        <div class="card-extended"><div class="card-extended-inner">The Poisson process has three defining properties: independent increments, stationarity, and no simultaneity. The rate λ is the expected number of arrivals per unit time. Inter-arrival times follow Exponential(λ).</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Exponential (Service)</div>
+        <div class="formula" style="font-size:16px">f(t) = μ e⁻ᵘᵗ, t > 0</div>
+        <div class="card-body" style="margin-top:6px">
+          • Memoryless: remaining time independent of elapsed time<br>
+          • Mean = 1/μ; Variance = 1/μ²<br>
+          • Enables Markov chain modeling
+        </div>
+        <div class="card-extended"><div class="card-extended-inner">The exponential is the only continuous distribution with the memoryless property. This justifies Markov chain modeling — state depends only on current count, not on how long anyone has been waiting or in service.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 8: M/M/1 -->
+<div class="slide slide-content" data-index="7" data-title="The M/M/1 Queue Model">
+  <div class="slide-inner">
+    <h2>The M/M/1 Queue Model</h2>
+    <p class="subtitle">The canonical single-server system</p>
+    <div class="flow-row">
+      <div class="flow-step"><div class="fs-icon">📥</div><div class="fs-label">Poisson (λ)</div></div>
+      <div class="flow-arrow">▶</div>
+      <div class="flow-step"><div class="fs-icon">♾️</div><div class="fs-label">Infinite Queue</div></div>
+      <div class="flow-arrow">▶</div>
+      <div class="flow-step"><div class="fs-icon">⚙️</div><div class="fs-label">Single Server (μ)</div></div>
+      <div class="flow-arrow">▶</div>
+      <div class="flow-step"><div class="fs-icon">🚀</div><div class="fs-label">Departures</div></div>
+    </div>
+    <div class="grid-3">
+      <div class="card"><div class="card-title">Single Server</div><div class="card-body">One service channel processes the entire backlog</div></div>
+      <div class="card"><div class="card-title">Poisson Arrivals</div><div class="card-body">Random, memoryless — inter-arrival ~ Exponential(λ)</div></div>
+      <div class="card"><div class="card-title">Exp. Service</div><div class="card-body">Service duration ~ Exponential(μ); memoryless</div></div>
+      <div class="card"><div class="card-title">FIFO Discipline</div><div class="card-body">First come, first served — chronological equity</div></div>
+      <div class="card"><div class="card-title">Infinite Capacity</div><div class="card-body">No entity ever rejected; K = ∞ by assumption</div></div>
+      <div class="card"><div class="card-title">Independent</div><div class="card-body">Arrival and service are statistically independent</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 9: Utilization -->
+<div class="slide slide-content" data-index="8" data-title="Utilization Factor ρ">
+  <div class="slide-inner">
+    <h2>Utilization Factor ρ = λ / μ</h2>
+    <p class="subtitle">The parameter governing system stability</p>
+    <div class="formula" style="font-size:28px;display:block;text-align:center">ρ = λ / μ = Arrival Rate / Service Rate</div>
+    <div class="grid-3" style="margin-top:20px">
+      <div class="highlight-box success">
+        <div class="hb-label">ρ &lt; 1 — STABLE</div>
+        Server clears backlog. System reaches steady-state.<br>
+        <strong>✓ Ergodic</strong>
+      </div>
+      <div class="highlight-box warn">
+        <div class="hb-label">ρ = 1 — CRITICAL</div>
+        Theoretically balanced, but variance causes infinite queue growth.<br>
+        <strong>⚠ Null Recurrent</strong>
+      </div>
+      <div class="highlight-box danger">
+        <div class="hb-label">ρ &gt; 1 — UNSTABLE</div>
+        Arrival outpaces service. Queue grows without bound.<br>
+        <strong>✗ Diverges</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 10: Interactive Simulation -->
+<div class="slide slide-content" id="qsim-slide" data-index="9" data-title="Interactive Simulation">
+  <div class="slide-inner">
+    <h2 style="text-align:center">M/M/1 Interactive Simulation</h2>
+    <p class="subtitle" style="text-align:center">Adjust λ and μ to see the queue evolve in real time · Click canvas to add customers</p>
+    <div id="qsim">
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <label class="label" for="lam-sl">Arrival rate (λ)</label>
+          <input type="range" id="lam-sl" min="0.3" max="1.8" step="0.1" value="0.9" style="width:100px;accent-color:var(--accent)">
+          <span class="val-badge" id="lam-v">0.9/s</span>
+        </div>
+        <div class="ctrl-group">
+          <label class="label" for="mu-sl">Service rate (μ)</label>
+          <input type="range" id="mu-sl" min="0.5" max="2.5" step="0.1" value="1.4" style="width:100px;accent-color:var(--accent2)">
+          <span class="val-badge" id="mu-v">1.4/s</span>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="btn-toggle" onclick="toggleSim()">⏸ Pause</button>
+        <button onclick="resetSim()">↺ Reset</button>
+        <button id="btn-add" onclick="addManualCustomer()">+ Add Customer</button>
+      </div>
+      <div class="stat-bar">
+        <div class="stat"><div class="sv" id="s-rho">64%</div><div class="sk">ρ</div><div class="theory-compare" id="s-rho-t"></div></div>
+        <div class="stat"><div class="sv" id="s-q">0</div><div class="sk">Lq (sim)</div><div class="theory-compare" id="s-q-t"></div></div>
+        <div class="stat"><div class="sv" id="s-sys">0</div><div class="sk">L (sim)</div><div class="theory-compare" id="s-sys-t"></div></div>
+        <div class="stat"><div class="sv" id="s-wq">—</div><div class="sk">Wq (sim)</div><div class="theory-compare" id="s-wq-t"></div></div>
+        <div class="stat"><div class="sv" id="s-served">0</div><div class="sk">Served</div><div class="theory-compare" id="s-served-t"></div></div>
+      </div>
+      <canvas id="qcanvas" height="220"></canvas>
+      <canvas id="sparkline-canvas"></canvas>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:#4A90D9"></div>Waiting</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#27AE60"></div>Being served</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#E67E22"></div>Arriving</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#BDC3C7"></div>Departed</div>
+      </div>
+      <div class="insight-box"><span id="insight-text">Watch the queue grow and shrink as arrivals and service compete.</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 11: Live Calculator -->
+<div class="slide slide-content" data-index="10" data-title="Live Queueing Calculator">
+  <div class="slide-inner">
+    <h2 style="text-align:center">Live M/M/1 Calculator</h2>
+    <p class="subtitle" style="text-align:center">Adjust λ and μ to compute theoretical steady-state metrics instantly</p>
+    <div class="calc-grid">
+      <div class="calc-inputs">
+        <label for="calc-lam">Arrival rate (λ)</label>
+        <input type="range" id="calc-lam-range" min="0.1" max="5" step="0.1" value="3">
+        <input type="number" id="calc-lam" min="0.01" max="50" step="0.1" value="3">
+        <label for="calc-mu">Service rate (μ)</label>
+        <input type="range" id="calc-mu-range" min="0.1" max="5" step="0.1" value="4">
+        <input type="number" id="calc-mu" min="0.01" max="50" step="0.1" value="4">
+        <div class="highlight-box" id="calc-status" style="margin-top:8px">
+          <div class="hb-label">Status</div>
+          <span id="calc-status-text">ρ = 75.0% — Stable</span>
+        </div>
+      </div>
+      <div class="calc-results">
+        <div class="calc-result-card"><div class="crc-label">Utilization ρ</div><div class="crc-value good" id="calc-rho">75.0%</div></div>
+        <div class="calc-result-card"><div class="crc-label">System Occupancy L</div><div class="crc-value good" id="calc-l">3.00</div></div>
+        <div class="calc-result-card"><div class="crc-label">Queue Length Lq</div><div class="crc-value good" id="calc-lq">2.25</div></div>
+        <div class="calc-result-card"><div class="crc-label">Sojourn Time W</div><div class="crc-value good" id="calc-w">1.00 s</div></div>
+        <div class="calc-result-card"><div class="crc-label">Wait Time Wq</div><div class="crc-value good" id="calc-wq">0.75 s</div></div>
+        <div class="calc-result-card"><div class="crc-label">Idle Prob P₀</div><div class="crc-value good" id="calc-p0">25.0%</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 12: Metrics -->
+<div class="slide slide-content" data-index="11" data-title="Steady-State Performance Metrics">
+  <div class="slide-inner">
+    <h2>Steady-State Performance Metrics</h2>
+    <p class="subtitle">Closed-form expressions derived via Markov chain analysis</p>
+    <div class="metric-grid">
+      <div class="metric-card">
+        <div class="mc-val">L</div>
+        <div class="mc-label">Avg. Entities in System</div>
+        <div class="mc-formula">λ / (μ − λ)</div>
+        <div class="mc-extended"><div class="card-extended-inner">L = λ/(μ−λ) represents the average number of customers in the entire system (queue + server). It captures the total spatial footprint.</div></div>
+      </div>
+      <div class="metric-card">
+        <div class="mc-val">L<sub>q</sub></div>
+        <div class="mc-label">Avg. Queue Length</div>
+        <div class="mc-formula">λ² / [μ(μ − λ)]</div>
+        <div class="mc-extended"><div class="card-extended-inner">Lq = λ²/[μ(μ−λ)] is the average number of customers waiting in the queue, excluding whoever is currently being served.</div></div>
+      </div>
+      <div class="metric-card">
+        <div class="mc-val">W</div>
+        <div class="mc-label">Total Sojourn Time</div>
+        <div class="mc-formula">1 / (μ − λ)</div>
+        <div class="mc-extended"><div class="card-extended-inner">W = 1/(μ−λ) is the average total time a customer spends in the system (waiting + service). This is the key SLA metric.</div></div>
+      </div>
+      <div class="metric-card">
+        <div class="mc-val">W<sub>q</sub></div>
+        <div class="mc-label">Pure Queue Waiting Time</div>
+        <div class="mc-formula">λ / [μ(μ − λ)]</div>
+        <div class="mc-extended"><div class="card-extended-inner">Wq = λ/[μ(μ−λ)] is the average time spent purely waiting in queue before service begins. Primary driver of customer frustration.</div></div>
+      </div>
+    </div>
+    <div class="highlight-box success">
+      <div class="hb-label">Steady-State Distribution</div>
+      P<sub>n</sub> = (1 − ρ) · ρⁿ (n = 0, 1, 2, …) &nbsp;|&nbsp; Server idle probability: P<sub>0</sub> = 1 − ρ
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 13: Little's Law -->
+<div class="slide slide-content" data-index="12" data-title="Little's Law">
+  <div class="slide-inner">
+    <h2>Little's Law</h2>
+    <p class="subtitle">A universal conservation theorem — distribution-free</p>
+    <div class="formula" style="font-size:32px;display:block;text-align:center">L = λ · W</div>
+    <p style="text-align:center;font-size:15px;color:var(--fg2);margin-bottom:20px">Expected entities in system = Arrival rate × Average time in system</p>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">Distribution-Free</div>
+        <div class="card-body">Holds regardless of arrival distribution, service distribution, number of servers, capacity, or queue discipline.</div>
+        <div class="card-extended"><div class="card-extended-inner">Little's Law requires no distributional assumptions — it holds for any queueing system regardless of arrival process, service distribution, servers, capacity, or discipline.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Stability Required</div>
+        <div class="card-body">The system must be stable (ρ &lt; 1) and in stationary equilibrium.</div>
+        <div class="card-extended"><div class="card-extended-inner">The only requirement for Little's Law: the system must be stable (ρ < 1) and in steady-state. In transient or overloaded conditions L = λW does not hold.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Diagnostic Power</div>
+        <div class="card-body">If two of {L, λ, W} are observable, the third is immediately calculable.</div>
+        <div class="card-extended"><div class="card-extended-inner">If you can measure any two of {L, λ, W}, the third is immediately computable — even for opaque black-box systems whose internal dynamics are unknown.</div></div>
+      </div>
+    </div>
+    <div class="highlight-box" style="margin-top:12px">
+      <div class="hb-label">M/M/1 Validation</div>
+      λ · W = λ/(μ−λ) = L ✓ &nbsp;&nbsp;and&nbsp;&nbsp; λ · W<sub>q</sub> = λ²/[μ(μ−λ)] = L<sub>q</sub> ✓
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 14: Non-Linear -->
+<div class="slide slide-content" data-index="13" data-title="Non-Linear Degradation">
+  <div class="slide-inner">
+    <h2>Non-Linear Degradation</h2>
+    <p class="subtitle">Why queueing systems catastrophically fail near saturation</p>
+    <div class="highlight-box" style="margin-bottom:14px">
+      <div class="hb-label">Example: Router with μ = 100 packets/sec</div>
+    </div>
+    <div class="grid-3">
+      <div class="card" style="text-align:center">
+        <div class="card-title" style="font-size:32px;font-weight:700;color:var(--accent2)">λ = 50</div>
+        <div style="margin:6px 0"><span class="formula-sm" style="font-size:13px">ρ = 0.50</span></div>
+        <div style="font-size:13px;color:var(--fg2)">L = 1.0 &nbsp;|&nbsp; W = 20 ms</div>
+        <div style="font-size:12px;color:var(--accent2);margin-top:2px">✓ Comfortable</div>
+        <div class="card-extended"><div class="card-extended-inner">At λ=50 pkt/s, the server is idle 50% of the time. Average delay is only 20ms — barely perceptible. This is the ideal operating zone.</div></div>
+      </div>
+      <div class="card" style="text-align:center">
+        <div class="card-title" style="font-size:32px;font-weight:700;color:var(--accent3)">λ = 90</div>
+        <div style="margin:6px 0"><span class="formula-sm" style="font-size:13px">ρ = 0.90</span></div>
+        <div style="font-size:13px;color:var(--fg2)">L = 9.0 &nbsp;|&nbsp; W = 100 ms</div>
+        <div style="font-size:12px;color:var(--accent3);margin-top:2px">⚠ 400% latency!</div>
+        <div class="card-extended"><div class="card-extended-inner">An 80% increase in demand causes a 400% increase in latency. This is the non-linear degradation characteristic — latency grows as 1/(1-ρ).</div></div>
+      </div>
+      <div class="card" style="text-align:center">
+        <div class="card-title" style="font-size:32px;font-weight:700;color:var(--accent2)">μ → 120</div>
+        <div style="margin:6px 0"><span class="formula-sm" style="font-size:13px">ρ = 0.75</span></div>
+        <div style="font-size:13px;color:var(--fg2)">L = 3.0 &nbsp;|&nbsp; W = 33 ms</div>
+        <div style="font-size:12px;color:var(--accent2);margin-top:2px">✓ 67% drop</div>
+        <div class="card-extended"><div class="card-extended-inner">+20% capacity → 67% latency reduction. This asymmetry illustrates why strategic capacity planning near the knee of the curve is so effective.</div></div>
+      </div>
+    </div>
+    <div class="highlight-box danger" style="margin-top:12px">
+      <strong>Key Insight:</strong> Operating at ρ → 1 is a severe engineering anti-pattern. Strategic idle capacity is not waste — it is a mathematical prerequisite for absorbing stochastic demand spikes.
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 15: Simulation & Results -->
+<div class="slide slide-content" data-index="14" data-title="Simulation & Results">
+  <div class="slide-inner">
+    <h2>Simulation & Results</h2>
+    <p class="subtitle">Python discrete-event simulation validates theory</p>
+    <div class="flow-row" style="gap:2px">
+      <div class="flow-step"><div class="fs-icon">1️⃣</div><div class="fs-label">Build</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="fs-icon">2️⃣</div><div class="fs-label">Run</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="fs-icon">3️⃣</div><div class="fs-label">Record</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="fs-icon">4️⃣</div><div class="fs-label">Validate</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">1. Build</div>
+        <div class="card-body">Initialize empty queue, idle server. Schedule first Poisson arrival.</div>
+        <div class="card-extended"><div class="card-extended-inner">Initialize: empty queue, idle server, clock at 0. Schedule the first Poisson arrival event. Define service time generation from Exponential(μ).</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">2. Run</div>
+        <div class="card-body">Advance clock event-by-event. Process arrivals & departures.</div>
+        <div class="card-extended"><div class="card-extended-inner">Advance the simulation clock event-by-event using next-event time advance. Process arrivals (add to queue) and departures (remove from server, start next queued entity).</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">3. Record</div>
+        <div class="card-body">Log queue size and entity wait times at every state change.</div>
+        <div class="card-extended"><div class="card-extended-inner">Log: current queue length, time-averaged queue length, entity wait times, server utilization. These form the empirical distributions for validation.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">4. Validate</div>
+        <div class="card-body">Compare running averages against theoretical M/M/1 predictions.</div>
+        <div class="card-extended"><div class="card-extended-inner">Compare running averages against theoretical predictions (L, Lq, W, Wq, ρ). The law of large numbers ensures convergence. Key result: simulated Wq converges to λ/[μ(μ-λ)].</div></div>
+      </div>
+    </div>
+    <div class="highlight-box success" style="margin-top:10px">
+      <strong>Key Findings:</strong> Queue length shows characteristic M/M/1 oscillation. Running average wait time converges asymptotically to theoretical W<sub>q</sub>. Statistical convergence strengthens with sample size (Law of Large Numbers).
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 16: Advanced -->
+<div class="slide slide-content" data-index="15" data-title="Advanced Models & Applications">
+  <div class="slide-inner">
+    <h2>Advanced Models & Applications</h2>
+    <p class="subtitle">Beyond M/M/1 — real-world generalizations</p>
+    <div class="grid-2">
+      <div>
+        <h3 style="font-size:15px;color:var(--fg);margin-bottom:10px">Advanced Architectures</h3>
+        <div class="grid-2" style="gap:10px">
+          <div class="card">
+            <div class="card-title">M/M/c</div>
+            <div class="card-body">Multi-server. Erlang-C formula.</div>
+            <div class="card-extended"><div class="card-extended-inner">M/M/c: c parallel servers, single queue. Erlang-C gives wait probability. Banks, call centers, and help desks.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title">M/G/1</div>
+            <div class="card-body">General service. P-K formula.</div>
+            <div class="card-extended"><div class="card-extended-inner">M/G/1: general service distribution. Pollaczek–Khinchine: Lq = (λ²σ² + ρ²)/(2(1-ρ)). Service variance drives queue.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title">G/G/1</div>
+            <div class="card-body">Both general. Kingman's approx.</div>
+            <div class="card-extended"><div class="card-extended-inner">G/G/1: arbitrary distributions. No exact solution. Kingman's approximation for heavy traffic. Most general single-server model.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title">M/M/1/K</div>
+            <div class="card-body">Finite capacity K. Packet loss.</div>
+            <div class="card-extended"><div class="card-extended-inner">M/M/1/K: finite buffer K. Full buffer → blocked/lost customers. Models router buffers, waiting rooms, parking lots.</div></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3 style="font-size:15px;color:var(--fg);margin-bottom:10px">Industry Applications</h3>
+        <div class="grid-2" style="gap:10px">
+          <div class="card">
+            <div class="card-title">Cloud & Telecom</div>
+            <div class="card-body">Buffer sizing, 5G scheduling</div>
+            <div class="card-extended"><div class="card-extended-inner">Queueing theory powers auto-scaling, load balancer buffers, packet scheduling. 5G network slicing uses priority queueing.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Healthcare</div>
+            <div class="card-body">OPD optimization, ICU scheduling</div>
+            <div class="card-extended"><div class="card-extended-inner">Hospitals: ED wait prediction, ICU bed planning, OPD scheduling. M/M/c/K models for ward management.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Transportation</div>
+            <div class="card-body">Toll plazas, airport checkpoints</div>
+            <div class="card-extended"><div class="card-extended-inner">Toll plazas: multi-server queueing. Airport security, baggage handling, ATC are queueing networks. FAA uses these models.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Customer Service</div>
+            <div class="card-body">Call-center staffing, IVR queueing</div>
+            <div class="card-extended"><div class="card-extended-inner">Call centers: classic M/M/c. Erlang-C determines staffing. IVR uses priority queueing for VIP customers.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 17: Conclusions -->
+<div class="slide slide-content" data-index="16" data-title="Conclusions">
+  <div class="slide-inner">
+    <h2 style="text-align:center">Conclusions</h2>
+    <p class="subtitle" style="text-align:center">Key takeaways from our study of queueing systems</p>
+    <div class="conclusion-grid">
+      <div class="conclusion-item">
+        <div class="conclusion-num">1</div>
+        <div class="conclusion-text">M/M/1 yields elegant closed-form expressions for L, L<sub>q</sub>, W, and W<sub>q</sub> using Markov chains</div>
+      </div>
+      <div class="conclusion-item">
+        <div class="conclusion-num">2</div>
+        <div class="conclusion-text">Queueing systems are inherently non-linear — latency grows hyperbolically as ρ → 1</div>
+      </div>
+      <div class="conclusion-item">
+        <div class="conclusion-num">3</div>
+        <div class="conclusion-text">Little's Law (L = λW) is distribution-free and universally validates system conservation</div>
+      </div>
+      <div class="conclusion-item">
+        <div class="conclusion-num">4</div>
+        <div class="conclusion-text">Python DES simulation confirmed theoretical steady-state predictions empirically</div>
+      </div>
+      <div class="conclusion-item">
+        <div class="conclusion-num">5</div>
+        <div class="conclusion-text">Advanced models (M/M/c, M/G/1) extend applicability to real-world infrastructure</div>
+      </div>
+      <div class="conclusion-item">
+        <div class="conclusion-num">6</div>
+        <div class="conclusion-text">Operating at high utilization is an engineering anti-pattern — strategic slack is essential</div>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:28px">
+      <div style="font-size:26px;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent">Thank You</div>
+      <div style="font-size:16px;color:var(--fg2);margin-top:2px">Questions & Discussion</div>
+      <div style="font-size:13px;color:var(--fg2);margin-top:12px">Newton School of Technology · May 2026</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- deck -->
+
+<!-- Bottom Bar -->
+<div id="bottom-bar">
+  <div class="left">
+    <button onclick="navigate(-1)" title="Previous (←)">◀</button>
+    <button onclick="navigate(1)" title="Next (→)">▶</button>
+    <span id="slide-pos">1 / 17</span>
+    <span id="slide-title-bar">Title</span>
+  </div>
+  <div class="right">
+    <span id="timer-display">0:00</span>
+    <button id="btn-auto" onclick="toggleAutoPlay()" title="Auto-play (A)">▶ Auto</button>
+    <button onclick="toggleFullscreen()" title="Fullscreen (F)">⛶</button>
+    <button onclick="showJump()" title="Jump to slide (G)">⊞</button>
+    <button onclick="showHelp()" title="Help (?)">?</button>
+  </div>
+</div>
+
+<!-- Jump Overlay -->
+<div class="overlay" id="jump-overlay">
+  <div class="overlay-content">
+    <button class="overlay-close" onclick="hideJump()">✕</button>
+    <h3>Jump to Slide</h3>
+    <div class="jump-grid" id="jump-grid"></div>
+  </div>
+</div>
+
+<!-- Help Overlay -->
+<div class="overlay" id="help-overlay">
+  <div class="overlay-content">
+    <button class="overlay-close" onclick="hideHelp()">✕</button>
+    <h3>Keyboard Shortcuts</h3>
+    <div class="shortcut-list">
+      <div class="shortcut-item"><span>Next slide</span><span class="key">→ / ↓ / Space</span></div>
+      <div class="shortcut-item"><span>Previous slide</span><span class="key">← / ↑</span></div>
+      <div class="shortcut-item"><span>Go to first slide</span><span class="key">Home</span></div>
+      <div class="shortcut-item"><span>Go to last slide</span><span class="key">End</span></div>
+      <div class="shortcut-item"><span>Fullscreen</span><span class="key">F</span></div>
+      <div class="shortcut-item"><span>Auto-play toggle</span><span class="key">A</span></div>
+      <div class="shortcut-item"><span>Jump to slide</span><span class="key">G</span></div>
+      <div class="shortcut-item"><span>Show help</span><span class="key">?</span></div>
+    </div>
+  </div>
+</div>
+
+
+<script src="script.js" onload="window._scriptsLoaded=true"></script>
+<script>
+if (!window._scriptsLoaded) {
+  window._scriptsLoaded = true;
+
+// ===== Slide Navigation =====
+let currentSlide = 0;
+const slides = document.querySelectorAll('.slide');
+const totalSlides = slides.length;
+const slideTitles = Array.from(slides).map(s => s.dataset.title || 'Untitled');
+
+function navigate(dir) {
+  const next = currentSlide + dir;
+  if (next < 0 || next >= totalSlides) return;
+  slides[currentSlide].classList.remove('active');
+  slides[currentSlide].classList.add('prev');
+  currentSlide = next;
+  slides[currentSlide].classList.remove('prev');
+  slides[currentSlide].classList.add('active');
+  updateUI();
+  // Pause sim when leaving sim slide
+  if (window.simRunning !== undefined && typeof window.simRunning === 'boolean') {
+    const onSimSlide = slides[currentSlide].id === 'qsim-slide';
+    const wasOnSim = slides[currentSlide - dir] && slides[currentSlide - dir].id === 'qsim-slide';
+    if (!onSimSlide && window.simRunning) toggleSimInternal(false);
+    if (onSimSlide && !window.simRunning && window._wasRunningBefore) toggleSimInternal(true);
+    window._wasRunningBefore = onSimSlide ? window._wasRunningBefore : false;
+  }
+}
+
+function goToSlide(idx) {
+  if (idx < 0 || idx >= totalSlides || idx === currentSlide) return;
+  slides[currentSlide].classList.remove('active');
+  slides[currentSlide].classList.add('prev');
+  currentSlide = idx;
+  slides[currentSlide].classList.remove('prev');
+  slides[currentSlide].classList.add('active');
+  updateUI();
+  hideJump();
+}
+
+function updateUI() {
+  const pos = document.getElementById('slide-pos');
+  pos.textContent = (currentSlide + 1) + ' / ' + totalSlides;
+  document.getElementById('slide-title-bar').textContent = slideTitles[currentSlide];
+  document.getElementById('progress-fill').style.width = ((currentSlide + 1) / totalSlides * 100) + '%';
+}
+
+// Touch/swipe
+let touchStartX = 0, touchStartY = 0;
+document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; touchStartY = e.changedTouches[0].screenY; });
+document.addEventListener('touchend', (e) => {
+  const dx = touchStartX - e.changedTouches[0].screenX;
+  const dy = touchStartY - e.changedTouches[0].screenY;
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) navigate(dx > 0 ? 1 : -1);
+});
+
+// ===== Keyboard =====
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); navigate(1); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); navigate(-1); }
+  if (e.key === ' ') { e.preventDefault(); navigate(1); }
+  if (e.key === 'Home') { goToSlide(0); }
+  if (e.key === 'End') { goToSlide(totalSlides - 1); }
+  if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); }
+  if (e.key === 'a' || e.key === 'A') { toggleAutoPlay(); }
+  if (e.key === 'g' || e.key === 'G') { showJump(); }
+  if (e.key === '?') { showHelp(); }
+  if (e.key === 'Escape') { hideJump(); hideHelp(); }
+});
+
+// ===== Fullscreen =====
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+// ===== Auto-Play =====
+let autoTimer = null;
+let autoPlaying = false;
+function toggleAutoPlay() {
+  autoPlaying = !autoPlaying;
+  document.getElementById('btn-auto').textContent = autoPlaying ? '⏸ Auto' : '▶ Auto';
+  document.getElementById('btn-auto').classList.toggle('active', autoPlaying);
+  document.getElementById('auto-indicator').classList.toggle('show', autoPlaying);
+  if (autoPlaying) {
+    autoTimer = setInterval(() => { navigate(1); }, 4000);
+  } else {
+    clearInterval(autoTimer);
+    autoTimer = null;
+  }
+}
+
+// ===== Timer =====
+let timerStart = Date.now();
+let timerInterval = setInterval(() => {
+  const elapsed = Math.floor((Date.now() - timerStart) / 1000);
+  const m = Math.floor(elapsed / 60);
+  const s = elapsed % 60;
+  document.getElementById('timer-display').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+}, 1000);
+
+// ===== Jump Overlay =====
+function showJump() {
+  const grid = document.getElementById('jump-grid');
+  grid.innerHTML = '';
+  slideTitles.forEach((title, i) => {
+    const btn = document.createElement('button');
+    btn.textContent = (i+1) + '. ' + title;
+    if (i === currentSlide) btn.className = 'current';
+    btn.onclick = () => goToSlide(i);
+    grid.appendChild(btn);
+  });
+  document.getElementById('jump-overlay').classList.add('show');
+}
+function hideJump() { document.getElementById('jump-overlay').classList.remove('show'); }
+
+// ===== Help Overlay =====
+function showHelp() { document.getElementById('help-overlay').classList.add('show'); }
+function hideHelp() { document.getElementById('help-overlay').classList.remove('show'); }
+
+
+
+// ===== Live Calculator =====
+const calcLam = document.getElementById('calc-lam');
+const calcMu = document.getElementById('calc-mu');
+const calcLamRange = document.getElementById('calc-lam-range');
+const calcMuRange = document.getElementById('calc-mu-range');
+
+function updateCalculator() {
+  const lam = parseFloat(calcLam.value) || 0.1;
+  const mu = parseFloat(calcMu.value) || 0.1;
+
+  calcLamRange.value = Math.min(5, Math.max(0.1, lam));
+  calcMuRange.value = Math.min(5, Math.max(0.1, mu));
+  if (calcLam.value !== calcLamRange.value) calcLam.value = calcLamRange.value;
+  if (calcMu.value !== calcMuRange.value) calcMu.value = calcMuRange.value;
+
+  const rho = lam / mu;
+  const stable = rho < 1;
+  const rhoPct = (rho * 100).toFixed(1);
+  const L = stable ? (lam / (mu - lam)).toFixed(2) : '∞';
+  const Lq = stable ? (lam*lam / (mu * (mu - lam))).toFixed(2) : '∞';
+  const W = stable ? (1 / (mu - lam)).toFixed(2) : '∞';
+  const Wq = stable ? (lam / (mu * (mu - lam))).toFixed(2) : '∞';
+  const P0 = stable ? ((1 - rho) * 100).toFixed(1) : '0.0';
+
+  const setVal = (id, val, cls) => {
+    const el = document.getElementById(id);
+    el.textContent = val;
+    el.className = 'crc-value' + (cls ? ' ' + cls : '');
+  };
+
+  const statusEl = document.getElementById('calc-status');
+  const statusText = document.getElementById('calc-status-text');
+
+  if (!stable) {
+    setVal('calc-rho', rhoPct + '%', 'bad');
+    setVal('calc-l', '∞', 'bad');
+    setVal('calc-lq', '∞', 'bad');
+    setVal('calc-w', '∞', 'bad');
+    setVal('calc-wq', '∞', 'bad');
+    setVal('calc-p0', '0.0%', 'bad');
+    statusEl.className = 'highlight-box danger';
+    statusText.textContent = `ρ = ${rhoPct}% — UNSTABLE! Queue grows without bound.`;
+  } else if (rho >= 0.9) {
+    setVal('calc-rho', rhoPct + '%', 'bad');
+    setVal('calc-l', L, 'bad');
+    setVal('calc-lq', Lq, 'bad');
+    setVal('calc-w', W + ' s', 'bad');
+    setVal('calc-wq', Wq + ' s', 'bad');
+    setVal('calc-p0', P0 + '%', 'bad');
+    statusEl.className = 'highlight-box danger';
+    statusText.textContent = `ρ = ${rhoPct}% — Near saturation! High latency expected.`;
+  } else if (rho >= 0.7) {
+    setVal('calc-rho', rhoPct + '%', 'warn');
+    setVal('calc-l', L, 'warn');
+    setVal('calc-lq', Lq, 'warn');
+    setVal('calc-w', W + ' s', 'warn');
+    setVal('calc-wq', Wq + ' s', 'warn');
+    setVal('calc-p0', P0 + '%', 'warn');
+    statusEl.className = 'highlight-box warn';
+    statusText.textContent = `ρ = ${rhoPct}% — Building up. Queue grows, latency rising.`;
+  } else {
+    setVal('calc-rho', rhoPct + '%', 'good');
+    setVal('calc-l', L, 'good');
+    setVal('calc-lq', Lq, 'good');
+    setVal('calc-w', W + ' s', 'good');
+    setVal('calc-wq', Wq + ' s', 'good');
+    setVal('calc-p0', P0 + '%', 'good');
+    statusEl.className = 'highlight-box success';
+    statusText.textContent = `ρ = ${rhoPct}% — Stable. System reaches steady-state.`;
+  }
+}
+
+calcLam.addEventListener('input', updateCalculator);
+calcMu.addEventListener('input', updateCalculator);
+calcLamRange.addEventListener('input', () => { calcLam.value = calcLamRange.value; updateCalculator(); });
+calcMuRange.addEventListener('input', () => { calcMu.value = calcMuRange.value; updateCalculator(); });
+updateCalculator();
+
+// ===== Queue Simulation (from queue_animation_explainer.html) =====
+const canvas = document.getElementById('qcanvas');
+if (canvas) {
+const ctx = canvas.getContext('2d');
+const W = 680, H = 220;
+canvas.width = W; canvas.height = H;
+
+let lam = 0.9, mu = 1.4;
+window.simRunning = true;
+window._wasRunningBefore = true;
+let lastT = null, simT = 0;
+let nextArrival = 0;
+let queue = [];
+let server = null;
+let particles = [];
+let served = 0;
+let waitTimes = [];
+let idCount = 0;
+let serverBusyTime = 0;
+let lastServerBusy = null;
+
+// Queue history for sparkline
+let queueHistory = [];
+const MAX_HISTORY = 200;
+let sparklineCtx = document.getElementById('sparkline-canvas').getContext('2d');
+
+const COLORS = {
+  waiting: '#4A90D9',
+  serving: '#27AE60',
+  arriving: '#E67E22',
+  departed: '#BDC3C7',
+  track: '#B0BEC5',
+  server_box: '#27AE60',
+  arrival_zone: '#E67E22',
+};
+
+const SERVER_X = 530, SERVER_Y = 110, SERVER_R = 38;
+const QUEUE_START_X = 420, QUEUE_Y = 110, QUEUE_SLOT = 38;
+const ARRIVAL_X = 60, ARRIVAL_Y = 110;
+const PERSON_R = 14;
+
+function makePerson(id) {
+  return {
+    id, x: ARRIVAL_X, y: ARRIVAL_Y,
+    tx: ARRIVAL_X, ty: ARRIVAL_Y,
+    state: 'arriving',
+    r: PERSON_R,
+    alpha: 1,
+    arrivalT: simT,
+    serveStart: null,
+    serviceTime: 0,
+    wiggle: Math.random() * Math.PI * 2,
+  };
+}
+
+function scheduleArrival() { nextArrival = simT + (-Math.log(Math.random()) / lam); }
+function scheduleService(person) { person.serviceTime = -Math.log(Math.random()) / mu; person.serveStart = simT; }
+
+function toggleSimInternal(run) {
+  window.simRunning = run;
+  if (run) { lastT = null; requestAnimationFrame(loop); }
+}
+
+function toggleSim() {
+  toggleSimInternal(!window.simRunning);
+  document.getElementById('btn-toggle').textContent = window.simRunning ? '⏸ Pause' : '▶ Resume';
+}
+
+function addManualCustomer() {
+  if (!window.simRunning) toggleSimInternal(true);
+  const p = makePerson(idCount++);
+  p.tx = getQueueX(queue.length);
+  p.ty = QUEUE_Y;
+  particles.push(p);
+  queue.push(p);
+}
+
+function resetSim() {
+  simT = 0; lastT = null;
+  queue = []; server = null; particles = []; served = 0; waitTimes = [];
+  idCount = 0; serverBusyTime = 0; lastServerBusy = null;
+  queueHistory = [];
+  scheduleArrival();
+  if (!window.simRunning) toggleSimInternal(true);
+  updateStats();
+  document.getElementById('btn-toggle').textContent = '⏸ Pause';
+}
+
+document.getElementById('lam-sl').addEventListener('input', function() {
+  lam = parseFloat(this.value);
+  document.getElementById('lam-v').textContent = lam.toFixed(1) + '/s';
+  updateInsight();
+});
+document.getElementById('mu-sl').addEventListener('input', function() {
+  mu = parseFloat(this.value);
+  document.getElementById('mu-v').textContent = mu.toFixed(1) + '/s';
+  updateInsight();
+});
+
+// Click on canvas to add customer
+canvas.addEventListener('click', addManualCustomer);
+
+function updateStats() {
+  const rho = lam / mu;
+  const stable = rho < 1;
+  document.getElementById('s-rho').textContent = Math.min(99, Math.round(rho * 100)) + '%';
+  document.getElementById('s-q').textContent = queue.length;
+  document.getElementById('s-sys').textContent = queue.length + (server ? 1 : 0);
+  const avgWait = waitTimes.length ? (waitTimes.reduce((a,b)=>a+b,0)/waitTimes.length).toFixed(1)+'s' : '—';
+  document.getElementById('s-wq').textContent = avgWait;
+  document.getElementById('s-served').textContent = served;
+
+  // Theory comparison
+  const Lq_theory = stable ? (lam*lam / (mu * (mu - lam))).toFixed(1) : '∞';
+  const Wq_theory = stable ? (lam / (mu * (mu - lam))).toFixed(1) : '∞';
+  const L_theory = stable ? (lam / (mu - lam)).toFixed(1) : '∞';
+  document.getElementById('s-q-t').textContent = 'theory: Lq=' + Lq_theory;
+  document.getElementById('s-wq-t').textContent = 'theory: Wq=' + Wq_theory + 's';
+  document.getElementById('s-sys-t').textContent = 'theory: L=' + L_theory;
+  updateInsight();
+}
+
+function updateInsight() {
+  const rho = lam / mu;
+  let msg;
+  if (rho >= 0.95) msg = `⚠️ Near-saturated (ρ=${(rho*100).toFixed(0)}%). Queue grows without bound!`;
+  else if (rho >= 0.75) msg = `Queue building up. ρ=${(rho*100).toFixed(0)}% — server is often busy.`;
+  else if (rho >= 0.4) msg = `Balanced. ρ=${(rho*100).toFixed(0)}% — server handles bursts, queue stays short.`;
+  else msg = `Server mostly idle (ρ=${(rho*100).toFixed(0)}%). Queue rarely forms.`;
+  document.getElementById('insight-text').textContent = msg;
+}
+
+function getQueueX(slot) { return QUEUE_START_X - slot * QUEUE_SLOT; }
+
+function update(dt) {
+  const speed = 220;
+  simT += dt;
+
+  if (simT >= nextArrival) {
+    const p = makePerson(idCount++);
+    p.tx = getQueueX(queue.length);
+    p.ty = QUEUE_Y;
+    particles.push(p);
+    queue.push(p);
+    scheduleArrival();
+  }
+
+  if (!server && queue.length > 0) {
+    const next = queue.shift();
+    next.state = 'serving';
+    next.tx = SERVER_X; next.ty = SERVER_Y;
+    server = next;
+    scheduleService(server);
+    if (server.arrivalT !== undefined) {
+      const wait = server.serveStart - server.arrivalT;
+      if (wait >= 0) waitTimes.push(wait);
+      if (waitTimes.length > 50) waitTimes.shift();
+    }
+    lastServerBusy = simT;
+  }
+
+  if (server) {
+    serverBusyTime += dt;
+    if (simT - server.serveStart >= server.serviceTime) {
+      server.state = 'departing';
+      server.tx = W + 60; server.ty = SERVER_Y;
+      served++;
+      server = null;
+    }
+  }
+
+  queue.forEach((p, i) => { p.tx = getQueueX(i); p.ty = QUEUE_Y; });
+
+  particles.forEach(p => {
+    const dx = p.tx - p.x, dy = p.ty - p.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist > 1) {
+      const step = Math.min(speed * dt, dist);
+      p.x += (dx / dist) * step;
+      p.y += (dy / dist) * step;
+    } else { p.x = p.tx; p.y = p.ty; }
+    if (p.state === 'departing') { p.alpha = Math.max(0, p.alpha - dt * 1.5); }
+    p.wiggle += dt * 2;
+  });
+
+  particles = particles.filter(p => p.alpha > 0.02);
+
+  // Record queue history
+  const totalInSystem = queue.length + (server ? 1 : 0);
+  queueHistory.push(totalInSystem);
+  if (queueHistory.length > MAX_HISTORY) queueHistory.shift();
+
+  updateStats();
+  drawSparkline();
+}
+
+function drawSparkline() {
+  const sc = sparklineCtx;
+  const sw = 680, sh = 32;
+  sc.canvas.width = sw; sc.canvas.height = sh;
+  sc.clearRect(0, 0, sw, sh);
+
+  if (queueHistory.length < 2) return;
+  const maxVal = Math.max(1, ...queueHistory);
+  const steps = queueHistory.length;
+
+  sc.beginPath();
+  sc.strokeStyle = '#4A90D9';
+  sc.lineWidth = 1.5;
+  queueHistory.forEach((v, i) => {
+    const x = (i / (steps - 1)) * sw;
+    const y = sh - (v / maxVal) * (sh - 4) - 2;
+    i === 0 ? sc.moveTo(x, y) : sc.lineTo(x, y);
+  });
+  sc.stroke();
+
+  // Fill under
+  sc.lineTo(sw, sh); sc.lineTo(0, sh); sc.closePath();
+  sc.fillStyle = 'rgba(74,144,217,0.1)';
+  sc.fill();
+
+  // Label
+  sc.fillStyle = '#8899b0';
+  sc.font = '9px sans-serif';
+  sc.textAlign = 'right';
+  sc.fillText('queue history →', sw - 4, 10);
+}
+
+function drawPerson(p) {
+  ctx.save();
+  ctx.globalAlpha = p.alpha;
+
+  let fill, ring;
+  if (p.state === 'arriving') { fill = COLORS.arriving; ring = '#F39C12'; }
+  else if (p.state === 'serving') { fill = COLORS.serving; ring = '#1E8449'; }
+  else if (p.state === 'departing') { fill = COLORS.departed; ring = '#95A5A6'; }
+  else { fill = COLORS.waiting; ring = '#2980B9'; }
+
+  const bob = (p.state === 'serving') ? Math.sin(p.wiggle) * 2.5 : 0;
+  const cy = p.y + bob;
+
+  ctx.beginPath();
+  ctx.arc(p.x, cy, p.r + 3, 0, Math.PI * 2);
+  ctx.fillStyle = ring + '44';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(p.x, cy, p.r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  ctx.fillStyle = '#fff';
+  ctx.font = `${p.r * 1.1}px serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('👤', p.x, cy + 1);
+
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  const isDark = true;
+  const trackCol = '#3D5060';
+  const boxBg = '#1A2830';
+  const textCol = '#A0B8C8';
+  const labelCol = '#C8DCE8';
+
+  ctx.strokeStyle = trackCol;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.moveTo(ARRIVAL_X + 20, ARRIVAL_Y);
+  ctx.lineTo(SERVER_X - SERVER_R - 12, SERVER_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = trackCol;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(SERVER_X + SERVER_R + 10, SERVER_Y);
+  ctx.lineTo(W - 20, SERVER_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = boxBg;
+  ctx.strokeStyle = COLORS.arrival_zone + '88';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(ARRIVAL_X - 28, ARRIVAL_Y - 38, 56, 30, 6);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = textCol; ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('Arrivals (λ)', ARRIVAL_X, ARRIVAL_Y - 23);
+
+  ctx.fillStyle = boxBg;
+  ctx.strokeStyle = COLORS.waiting + '88';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(getQueueX(Math.max(queue.length - 1, 4)) - 20, QUEUE_Y - 54,
+                QUEUE_START_X - getQueueX(Math.max(queue.length - 1, 4)) + 40, 24, 6);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = textCol;
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Queue (waiting room)', (QUEUE_START_X + getQueueX(Math.max(queue.length-1,4)))/2, QUEUE_Y - 42);
+
+  ctx.beginPath();
+  ctx.arc(SERVER_X, SERVER_Y, SERVER_R + 8, 0, Math.PI * 2);
+  ctx.fillStyle = server ? (COLORS.serving + '22') : (boxBg);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(SERVER_X, SERVER_Y, SERVER_R + 8, 0, Math.PI * 2);
+  ctx.strokeStyle = server ? COLORS.serving : COLORS.waiting + '55';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = textCol;
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Server (μ)', SERVER_X, SERVER_Y - SERVER_R - 16);
+
+  if (server) {
+    const elapsed = simT - server.serveStart;
+    const frac = Math.min(1, elapsed / server.serviceTime);
+    ctx.beginPath();
+    ctx.arc(SERVER_X, SERVER_Y, SERVER_R + 6, -Math.PI/2, -Math.PI/2 + frac * Math.PI * 2);
+    ctx.strokeStyle = COLORS.serving;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = textCol;
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('→ Departs', W - 55, SERVER_Y - 16);
+
+  const arrowY = SERVER_Y;
+  ctx.fillStyle = trackCol;
+  ctx.beginPath();
+  ctx.moveTo(W - 20, arrowY);
+  ctx.lineTo(W - 30, arrowY - 6);
+  ctx.lineTo(W - 30, arrowY + 6);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = textCol;
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Queue: ${queue.length}`, 10, 18);
+  ctx.textAlign = 'right';
+  const rho = lam / mu;
+  ctx.fillStyle = rho > 0.9 ? '#E74C3C' : rho > 0.7 ? '#E67E22' : '#27AE60';
+  ctx.fillText(`ρ = ${(rho*100).toFixed(0)}%`, W - 10, 18);
+
+  particles.sort((a, b) => (a.state === 'serving' ? 1 : -1));
+  particles.forEach(drawPerson);
+}
+
+function loop(ts) {
+  if (!window.simRunning) return;
+  if (lastT !== null) {
+    const dt = Math.min((ts - lastT) / 1000, 0.1);
+    update(dt);
+  }
+  lastT = ts;
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetSim();
+requestAnimationFrame(loop);
+updateInsight();
+
+// Pause sim when not on sim slide
+setTimeout(() => {
+  if (slides[currentSlide].id !== 'qsim-slide') {
+    toggleSimInternal(false);
+    document.getElementById('btn-toggle').textContent = '▶ Resume';
+  }
+}, 100);
+} // canvas check
+
+}
+</script>
+</body>
+</html>
